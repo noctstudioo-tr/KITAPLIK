@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   file_picker: ^13.6.3
-  pdfrx: ^3.8.2
+  pdfrx: ^2.4.5
   epub_view: ^3.3.0
 
 dev_dependencies:
