@@ -1,7 +1,8 @@
+
 name: kitaplik
 description: Kitapları, yazarları ve fikirleri keşfetmek için sade bir dijital kütüphane.
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -11,7 +12,8 @@ dependencies:
     sdk: flutter
   file_picker: ^13.6.3
   pdfx: ^2.9.2
-  
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:
