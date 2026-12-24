@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdfx/pdfx.dart';
+import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,10 +23,7 @@ class BookFile {
   final String name;
   final String path;
 
-  const BookFile({
-    required this.name,
-    required this.path,
-  });
+  const BookFile({required this.name, required this.path});
 
   Map<String, dynamic> toJson() => {
         'name': name,
@@ -38,6 +36,8 @@ class BookFile {
       path: json['path'] as String,
     );
   }
+
+  bool get isEpub => name.toLowerCase().endsWith('.epub');
 }
 
 class KitaplikApp extends StatelessWidget {
@@ -70,8 +70,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final List<BookFile> books = [];
-  final TextEditingController searchController =
-      TextEditingController();
+  final TextEditingController searchController = TextEditingController();
 
   bool isLoading = true;
   bool isPicking = false;
@@ -100,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (savedBooks != null) {
         final List<dynamic> decoded = jsonDecode(savedBooks);
+
         final loadedBooks = decoded
             .map((item) => BookFile.fromJson(
                   Map<String, dynamic>.from(item),
@@ -129,11 +129,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> saveBooks() async {
     final prefs = await SharedPreferences.getInstance();
 
-    final encoded = jsonEncode(
-      books.map((book) => book.toJson()).toList(),
+    await prefs.setString(
+      'saved_books',
+      jsonEncode(books.map((book) => book.toJson()).toList()),
     );
-
-    await prefs.setString('saved_books', encoded);
   }
 
   Future<void> addBook() async {
@@ -144,12 +143,12 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf'],
+        allowedExtensions: ['pdf', 'epub'],
       );
 
-      if (files.isEmpty) return;
+      if (files == null || files.files.isEmpty) return;
 
-      final selectedFile = files.first;
+      final selectedFile = files.files.first;
 
       if (selectedFile.path == null) {
         showMessage('Dosya okunamadı.');
@@ -189,7 +188,6 @@ class _HomeScreenState extends State<HomeScreen> {
       });
 
       await saveBooks();
-
       showMessage('Kitap kütüphanene eklendi.');
     } catch (e) {
       showMessage('Kitap eklenemedi: $e');
@@ -214,10 +212,15 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PdfReaderScreen(
-          path: book.path,
-          title: book.name,
-        ),
+        builder: (_) => book.isEpub
+            ? EpubReaderScreen(
+                path: book.path,
+                title: book.name,
+              )
+            : PdfReaderScreen(
+                path: book.path,
+                title: book.name,
+              ),
       ),
     );
   }
@@ -365,9 +368,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             )
                           : const Icon(Icons.add),
                       label: Text(
-                        isPicking
-                            ? 'Dosya ekleniyor...'
-                            : 'PDF kitap ekle',
+                        isPicking ? 'Dosya ekleniyor...' : 'Kitap ekle',
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: cream,
@@ -430,7 +431,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'Okumak istediğin PDF kitabı ekleyebilirsin.',
+                                  'Okumak istediğin PDF veya EPUB kitabı ekleyebilirsin.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(color: muted),
                                 ),
@@ -454,8 +455,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   horizontal: 16,
                                   vertical: 8,
                                 ),
-                                leading: const Icon(
-                                  Icons.picture_as_pdf,
+                                leading: Icon(
+                                  book.isEpub
+                                      ? Icons.menu_book_rounded
+                                      : Icons.picture_as_pdf,
                                   color: cream,
                                   size: 32,
                                 ),
@@ -468,9 +471,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                subtitle: const Text(
-                                  'PDF · Okumak için dokun',
-                                  style: TextStyle(color: muted),
+                                subtitle: Text(
+                                  '${book.isEpub ? 'EPUB' : 'PDF'} · Okumak için dokun',
+                                  style: const TextStyle(color: muted),
                                 ),
                                 trailing: IconButton(
                                   icon: const Icon(
@@ -536,8 +539,91 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
           style: const TextStyle(fontSize: 16),
         ),
       ),
-      body: PdfViewPinch(
-        controller: pdfController,
+      body: PdfViewPinch(controller: pdfController),
+    );
+  }
+}
+
+class EpubReaderScreen extends StatefulWidget {
+  final String path;
+  final String title;
+
+  const EpubReaderScreen({
+    super.key,
+    required this.path,
+    required this.title,
+  });
+
+  @override
+  State<EpubReaderScreen> createState() => _EpubReaderScreenState();
+}
+
+class _EpubReaderScreenState extends State<EpubReaderScreen> {
+  late final EpubController epubController;
+  double progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    epubController = EpubController();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: wine,
+        foregroundColor: cream,
+        title: Text(
+          widget.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 16),
+        ),
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Text(
+                '${(progress * 100).round()}%',
+                style: const TextStyle(color: cream),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: EpubViewer(
+          epubController: epubController,
+          epubSource: EpubSource.fromFile(File(widget.path)),
+          displaySettings: EpubDisplaySettings(
+            flow: EpubFlow.paginated,
+            snap: true,
+            fontSize: 18,
+            theme: EpubTheme.custom(
+              backgroundDecoration:
+                  const BoxDecoration(color: Color(0xFFF4EED7)),
+              foregroundColor: const Color(0xFF24171A),
+            ),
+          ),
+          onRelocated: (location) {
+            if (mounted) {
+              setState(() {
+                progress = location.progress;
+              });
+            }
+          },
+          onLoadError: (error) {
+            if (!mounted) return;
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('EPUB açılamadı: ${error.message}'),
+                backgroundColor: panel,
+              ),
+            );
+          },
+        ),
       ),
     );
   }
