@@ -7,7 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdfx/pdfx.dart';
-import 'package:flutter_epub_viewer/flutter_epub_viewer.dart';
+import 'package:epub_view/epub_view.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -560,17 +560,25 @@ class EpubReaderScreen extends StatefulWidget {
 
 class _EpubReaderScreenState extends State<EpubReaderScreen> {
   late final EpubController epubController;
-  double progress = 0;
 
   @override
   void initState() {
     super.initState();
-    epubController = EpubController();
+    epubController = EpubController(
+      document: EpubDocument.openFile(File(widget.path)),
+    );
+  }
+
+  @override
+  void dispose() {
+    epubController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: cream,
       appBar: AppBar(
         backgroundColor: wine,
         foregroundColor: cream,
@@ -580,52 +588,29 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 16),
         ),
-        actions: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Text(
-                '${(progress * 100).round()}%',
-                style: const TextStyle(color: cream),
-              ),
-            ),
+      ),
+      drawer: Drawer(
+        backgroundColor: panel,
+        child: SafeArea(
+          child: EpubViewTableOfContents(
+            controller: epubController,
           ),
-        ],
+        ),
       ),
       body: SafeArea(
-        child: EpubViewer(
-          epubController: epubController,
-          epubSource: EpubSource.fromFile(File(widget.path)),
-          useLocalServer: true,
-          displaySettings: EpubDisplaySettings(
-            flow: EpubFlow.paginated,
-            snap: true,
-            fontSize: 18,
-            theme: EpubTheme.custom(
-              backgroundDecoration:
-                  const BoxDecoration(color: Color(0xFFF4EED7)),
-              foregroundColor: const Color(0xFF24171A),
-            ),
-          ),
-          onRelocated: (location) {
-            if (mounted) {
-              setState(() {
-                progress = location.progress;
-              });
-            }
-          },
-          onEpubLoaded: () {
-  if (!mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(content: Text('EPUB yüklendi')),
-  );
-},
-          onLoadError: (error) {
+        child: EpubView(
+          controller: epubController,
+          onDocumentLoaded: (_) {
             if (!mounted) return;
-
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('EPUB yüklendi')),
+            );
+          },
+          onDocumentError: (error) {
+            if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('EPUB açılamadı: ${error.message}'),
+                content: Text('EPUB açılamadı: $error'),
                 backgroundColor: panel,
               ),
             );
