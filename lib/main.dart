@@ -614,6 +614,12 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
               });
             }
           },
+          onEpubLoaded: () {
+  if (!mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('EPUB yüklendi')),
+  );
+},
           onLoadError: (error) {
             if (!mounted) return;
 
