@@ -65,7 +65,6 @@ class _HomeScreenState extends State<HomeScreen> {
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
-        allowMultiple: false,
       );
 
       if (files.isEmpty) return;
