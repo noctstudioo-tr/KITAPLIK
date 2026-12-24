@@ -109,6 +109,27 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void openBook(PlatformFile file) {
+  final path = file.path!;
+  final extension = file.extension?.toLowerCase();
+
+  if (extension == 'pdf') {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PdfReaderScreen(
+          path: path,
+          title: file.name,
+        ),
+      ),
+    );
+  } else {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Bu dosya biçimi desteklenmiyor.'),
+      ),
+    );
+  }
+}
     final path = file.path!;
     final extension = file.extension?.toLowerCase();
 
@@ -117,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(
         builder: (_) => extension == 'pdf'
             ? PdfReaderScreen(path: path, title: file.name)
-            : EpubReaderScreen(path: path, title: file.name),
+: const SizedBox(),
       ),
     );
   }
