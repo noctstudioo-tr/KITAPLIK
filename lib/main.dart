@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:epub_view/epub_view.dart';
 
+import 'book_catalog.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const KitaplikApp());
@@ -72,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<BookFile> books = [];
   final TextEditingController searchController = TextEditingController();
 
+  int selectedTab = 0;
   bool isLoading = true;
   bool isPicking = false;
 
@@ -148,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (files.isEmpty) return;
 
-final selectedFile = files.first;
+      final selectedFile = files.first;
 
       if (selectedFile.path == null) {
         showMessage('Dosya okunamadı.');
@@ -208,6 +211,18 @@ final selectedFile = files.first;
     }).toList();
   }
 
+  List<CatalogBook> get filteredCatalog {
+    final query = searchController.text.toLowerCase().trim();
+
+    if (query.isEmpty) return bookCatalog;
+
+    return bookCatalog.where((book) {
+      return book.title.toLowerCase().contains(query) ||
+          book.author.toLowerCase().contains(query) ||
+          book.category.toLowerCase().contains(query);
+    }).toList();
+  }
+
   void openBook(BookFile book) {
     Navigator.push(
       context,
@@ -221,6 +236,15 @@ final selectedFile = files.first;
                 path: book.path,
                 title: book.name,
               ),
+      ),
+    );
+  }
+
+  void openCatalogBook(CatalogBook book) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CatalogDetailScreen(book: book),
       ),
     );
   }
@@ -295,8 +319,6 @@ final selectedFile = files.first;
 
   @override
   Widget build(BuildContext context) {
-    final visibleBooks = filteredBooks;
-
     return Scaffold(
       appBar: AppBar(
         backgroundColor: wine,
@@ -311,33 +333,41 @@ final selectedFile = files.first;
       ),
       body: SafeArea(
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Kendi kütüphanen.',
-                    style: TextStyle(
+                  Text(
+                    selectedTab == 0
+                        ? 'Yeni dünyalar keşfet.'
+                        : 'Kendi kütüphanen.',
+                    style: const TextStyle(
                       color: cream,
-                      fontSize: 27,
+                      fontSize: 26,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 7),
-                  const Text(
-                    'Kitaplarını ekle, istediğin yerde okumaya devam et.',
-                    style: TextStyle(color: muted, fontSize: 13),
+                  Text(
+                    selectedTab == 0
+                        ? 'Okumak için yeni bir kitap seç.'
+                        : 'Kitaplarını ekle, okumaya devam et.',
+                    style: const TextStyle(
+                      color: muted,
+                      fontSize: 13,
+                    ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
                   TextField(
                     controller: searchController,
                     style: const TextStyle(color: cream),
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      hintText: 'Kitaplarında ara...',
+                      hintText: selectedTab == 0
+                          ? 'Kitap, yazar veya kategori ara...'
+                          : 'Kitaplarında ara...',
                       hintStyle: const TextStyle(color: muted),
                       prefixIcon: const Icon(
                         Icons.search,
@@ -351,141 +381,364 @@ final selectedFile = files.first;
                       ),
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: isPicking ? null : addBook,
-                      icon: isPicking
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: wine,
-                              ),
-                            )
-                          : const Icon(Icons.add),
-                      label: Text(
-                        isPicking ? 'Dosya ekleniyor...' : 'Kitap ekle',
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: cream,
-                        foregroundColor: wine,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-              child: Row(
-                children: [
-                  const Text(
-                    'Kitaplarım',
-                    style: TextStyle(
-                      color: cream,
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${books.length} kitap',
-                    style: const TextStyle(color: muted),
-                  ),
                 ],
               ),
             ),
             Expanded(
-              child: isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: cream),
+              child: selectedTab == 0
+                  ? buildDiscover()
+                  : buildMyLibrary(),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: panel,
+        indicatorColor: cream.withValues(alpha: 0.15),
+        selectedIndex: selectedTab,
+        onDestinationSelected: (index) {
+          setState(() {
+            selectedTab = index;
+            searchController.clear();
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'Keşfet',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.library_books_outlined),
+            selectedIcon: Icon(Icons.library_books),
+            label: 'Kitaplığım',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildDiscover() {
+    final catalog = filteredCatalog;
+
+    if (catalog.isEmpty) {
+      return const Center(
+        child: Text(
+          'Aradığın kitap bulunamadı.',
+          style: TextStyle(color: cream),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+          child: Row(
+            children: [
+              const Text(
+                'Türk Edebiyatı',
+                style: TextStyle(
+                  color: cream,
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${catalog.length} eser',
+                style: const TextStyle(color: muted),
+              ),
+            ],
+          ),
+        ),
+        ...catalog.map(
+          (book) => Card(
+            color: panel,
+            margin: const EdgeInsets.only(bottom: 10),
+            child: ListTile(
+              onTap: () => openCatalogBook(book),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              leading: Container(
+                width: 48,
+                height: 62,
+                decoration: BoxDecoration(
+                  color: wine,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(
+                    color: cream.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: const Icon(
+                  Icons.menu_book_rounded,
+                  color: cream,
+                  size: 26,
+                ),
+              ),
+              title: Text(
+                book.title,
+                style: const TextStyle(
+                  color: cream,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  '${book.author} · ${book.category}',
+                  style: const TextStyle(
+                    color: muted,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              trailing: const Icon(
+                Icons.chevron_right,
+                color: muted,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget buildMyLibrary() {
+    final visibleBooks = filteredBooks;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+          child: SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: isPicking ? null : addBook,
+              icon: isPicking
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: wine,
+                      ),
                     )
-                  : visibleBooks.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(30),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.menu_book_rounded,
-                                  size: 54,
-                                  color: cream.withValues(alpha: 0.55),
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  books.isEmpty
-                                      ? 'Kütüphanen henüz boş.'
-                                      : 'Aradığın kitap bulunamadı.',
-                                  style: const TextStyle(
-                                    color: cream,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Okumak istediğin PDF veya EPUB kitabı ekleyebilirsin.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: muted),
-                                ),
-                              ],
+                  : const Icon(Icons.add),
+              label: Text(
+                isPicking ? 'Dosya ekleniyor...' : 'Kitap ekle',
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: cream,
+                foregroundColor: wine,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          child: Row(
+            children: [
+              const Text(
+                'Kitaplarım',
+                style: TextStyle(
+                  color: cream,
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                '${books.length} kitap',
+                style: const TextStyle(color: muted),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: isLoading
+              ? const Center(
+                  child: CircularProgressIndicator(color: cream),
+                )
+              : visibleBooks.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(30),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.menu_book_rounded,
+                              size: 54,
+                              color: cream.withValues(alpha: 0.55),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              books.isEmpty
+                                  ? 'Kütüphanen henüz boş.'
+                                  : 'Aradığın kitap bulunamadı.',
+                              style: const TextStyle(
+                                color: cream,
+                                fontSize: 16,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Okumak istediğin PDF veya EPUB kitabı ekleyebilirsin.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      itemCount: visibleBooks.length,
+                      itemBuilder: (context, index) {
+                        final book = visibleBooks[index];
+
+                        return Card(
+                          color: panel,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          child: ListTile(
+                            onTap: () => openBook(book),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            leading: Icon(
+                              book.isEpub
+                                  ? Icons.menu_book_rounded
+                                  : Icons.picture_as_pdf,
+                              color: cream,
+                              size: 32,
+                            ),
+                            title: Text(
+                              book.name,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: cream,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${book.isEpub ? 'EPUB' : 'PDF'} · Okumak için dokun',
+                              style: const TextStyle(color: muted),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline,
+                                color: muted,
+                              ),
+                              onPressed: () => deleteBook(book),
                             ),
                           ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          itemCount: visibleBooks.length,
-                          itemBuilder: (context, index) {
-                            final book = visibleBooks[index];
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
+  }
+}
 
-                            return Card(
-                              color: panel,
-                              margin: const EdgeInsets.only(bottom: 10),
-                              child: ListTile(
-                                onTap: () => openBook(book),
-                                contentPadding:
-                                    const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                leading: Icon(
-                                  book.isEpub
-                                      ? Icons.menu_book_rounded
-                                      : Icons.picture_as_pdf,
-                                  color: cream,
-                                  size: 32,
-                                ),
-                                title: Text(
-                                  book.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: cream,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  '${book.isEpub ? 'EPUB' : 'PDF'} · Okumak için dokun',
-                                  style: const TextStyle(color: muted),
-                                ),
-                                trailing: IconButton(
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    color: muted,
-                                  ),
-                                  onPressed: () => deleteBook(book),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+class CatalogDetailScreen extends StatelessWidget {
+  final CatalogBook book;
+
+  const CatalogDetailScreen({
+    super.key,
+    required this.book,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: wine,
+      appBar: AppBar(
+        backgroundColor: wine,
+        foregroundColor: cream,
+        title: const Text('Kitap detayları'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 24),
+            Container(
+              width: 110,
+              height: 150,
+              decoration: BoxDecoration(
+                color: panel,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: cream.withValues(alpha: 0.25),
+                ),
+              ),
+              child: const Icon(
+                Icons.menu_book_rounded,
+                color: cream,
+                size: 55,
+              ),
+            ),
+            const SizedBox(height: 28),
+            Text(
+              book.title,
+              style: const TextStyle(
+                color: cream,
+                fontSize: 27,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              book.author,
+              style: const TextStyle(
+                color: muted,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: panel,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                book.category,
+                style: const TextStyle(color: cream),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              book.description,
+              style: const TextStyle(
+                color: cream,
+                fontSize: 15,
+                height: 1.6,
+              ),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Kitap metni bir sonraki aşamada uygulama okuyucusuna eklenecek.',
+              style: TextStyle(
+                color: muted,
+                fontSize: 13,
+                height: 1.5,
+              ),
             ),
           ],
         ),
