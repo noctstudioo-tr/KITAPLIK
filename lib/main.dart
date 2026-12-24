@@ -146,9 +146,9 @@ class _HomeScreenState extends State<HomeScreen> {
         allowedExtensions: ['pdf', 'epub'],
       );
 
-      if (files == null || files.files.isEmpty) return;
+      if (files.isEmpty) return;
 
-      final selectedFile = files.files.first;
+final selectedFile = files.first;
 
       if (selectedFile.path == null) {
         showMessage('Dosya okunamadı.');
