@@ -1,9 +1,15 @@
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdfx/pdfx.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const KitaplikApp());
 }
 
@@ -11,6 +17,28 @@ const Color wine = Color(0xFF1E030A);
 const Color cream = Color(0xFFF4EED7);
 const Color muted = Color(0xFFB9AAA9);
 const Color panel = Color(0xFF35121D);
+
+class BookFile {
+  final String name;
+  final String path;
+
+  const BookFile({
+    required this.name,
+    required this.path,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'path': path,
+      };
+
+  factory BookFile.fromJson(Map<String, dynamic> json) {
+    return BookFile(
+      name: json['name'] as String,
+      path: json['path'] as String,
+    );
+  }
+}
 
 class KitaplikApp extends StatelessWidget {
   const KitaplikApp({super.key});
@@ -41,19 +69,71 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<PlatformFile> books = [];
-  final TextEditingController searchController = TextEditingController();
+  final List<BookFile> books = [];
+  final TextEditingController searchController =
+      TextEditingController();
 
+  bool isLoading = true;
   bool isPicking = false;
 
-  List<PlatformFile> get filteredBooks {
-    final query = searchController.text.toLowerCase().trim();
+  @override
+  void initState() {
+    super.initState();
+    loadBooks();
+  }
 
-    if (query.isEmpty) return books;
+  Future<Directory> getBooksDirectory() async {
+    final appDirectory = await getApplicationDocumentsDirectory();
+    final directory = Directory('${appDirectory.path}/books');
 
-    return books.where((book) {
-      return book.name.toLowerCase().contains(query);
-    }).toList();
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+
+    return directory;
+  }
+
+  Future<void> loadBooks() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedBooks = prefs.getString('saved_books');
+
+      if (savedBooks != null) {
+        final List<dynamic> decoded = jsonDecode(savedBooks);
+        final loadedBooks = decoded
+            .map((item) => BookFile.fromJson(
+                  Map<String, dynamic>.from(item),
+                ))
+            .where((book) => File(book.path).existsSync())
+            .toList();
+
+        if (!mounted) return;
+
+        setState(() {
+          books
+            ..clear()
+            ..addAll(loadedBooks);
+        });
+
+        await saveBooks();
+      }
+    } catch (e) {
+      showMessage('Kitaplar yüklenirken bir sorun oluştu.');
+    } finally {
+      if (mounted) {
+        setState(() => isLoading = false);
+      }
+    }
+  }
+
+  Future<void> saveBooks() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final encoded = jsonEncode(
+      books.map((book) => book.toJson()).toList(),
+    );
+
+    await prefs.setString('saved_books', encoded);
   }
 
   Future<void> addBook() async {
@@ -69,27 +149,127 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (files.isEmpty) return;
 
-      final file = files.first;
+      final selectedFile = files.first;
 
-      if (file.path == null) {
-        showMessage('Dosya yolu okunamadı.');
+      if (selectedFile.path == null) {
+        showMessage('Dosya okunamadı.');
         return;
+      }
+
+      final source = File(selectedFile.path!);
+
+      if (!await source.exists()) {
+        showMessage('Seçilen dosya bulunamadı.');
+        return;
+      }
+
+      final directory = await getBooksDirectory();
+
+      final safeName = selectedFile.name.replaceAll(
+        RegExp(r'[^a-zA-Z0-9._-]'),
+        '_',
+      );
+
+      final fileName =
+          '${DateTime.now().microsecondsSinceEpoch}_$safeName';
+
+      final destination = '${directory.path}/$fileName';
+
+      await source.copy(destination);
+
+      final newBook = BookFile(
+        name: selectedFile.name,
+        path: destination,
+      );
+
+      if (!mounted) return;
+
+      setState(() {
+        books.add(newBook);
+      });
+
+      await saveBooks();
+
+      showMessage('Kitap kütüphanene eklendi.');
+    } catch (e) {
+      showMessage('Kitap eklenemedi: $e');
+    } finally {
+      if (mounted) {
+        setState(() => isPicking = false);
+      }
+    }
+  }
+
+  List<BookFile> get filteredBooks {
+    final query = searchController.text.toLowerCase().trim();
+
+    if (query.isEmpty) return books;
+
+    return books.where((book) {
+      return book.name.toLowerCase().contains(query);
+    }).toList();
+  }
+
+  void openBook(BookFile book) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PdfReaderScreen(
+          path: book.path,
+          title: book.name,
+        ),
+      ),
+    );
+  }
+
+  Future<void> deleteBook(BookFile book) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: panel,
+        title: const Text(
+          'Kitabı sil?',
+          style: TextStyle(color: cream),
+        ),
+        content: const Text(
+          'Bu kitap kütüphanenden ve uygulama depolamasından silinecek.',
+          style: TextStyle(color: muted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Vazgeç'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              'Sil',
+              style: TextStyle(color: cream),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    try {
+      final file = File(book.path);
+
+      if (await file.exists()) {
+        await file.delete();
       }
 
       if (!mounted) return;
 
       setState(() {
-        books.removeWhere((book) => book.path == file.path);
-        books.add(file);
+        books.removeWhere((item) => item.path == book.path);
       });
 
-      showMessage('Kitap eklendi.');
+      await saveBooks();
+      showMessage('Kitap silindi.');
     } catch (e) {
-      showMessage('Dosya açılamadı: $e');
-    } finally {
-      if (mounted) {
-        setState(() => isPicking = false);
-      }
+      showMessage('Kitap silinemedi.');
     }
   }
 
@@ -100,20 +280,6 @@ class _HomeScreenState extends State<HomeScreen> {
       SnackBar(
         content: Text(message),
         backgroundColor: panel,
-      ),
-    );
-  }
-
-  void openBook(PlatformFile book) {
-    if (book.path == null) return;
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PdfReaderScreen(
-          path: book.path!,
-          title: book.name,
-        ),
       ),
     );
   }
@@ -139,7 +305,6 @@ class _HomeScreenState extends State<HomeScreen> {
             letterSpacing: 2,
           ),
         ),
-        centerTitle: false,
       ),
       body: SafeArea(
         child: Column(
@@ -200,7 +365,9 @@ class _HomeScreenState extends State<HomeScreen> {
                             )
                           : const Icon(Icons.add),
                       label: Text(
-                        isPicking ? 'Dosya seçiliyor...' : 'PDF kitap ekle',
+                        isPicking
+                            ? 'Dosya ekleniyor...'
+                            : 'PDF kitap ekle',
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: cream,
@@ -235,80 +402,87 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Expanded(
-              child: visibleBooks.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(30),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.menu_book_rounded,
-                              size: 54,
-                              color: cream.withValues(alpha: 0.55),
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              books.isEmpty
-                                  ? 'Kütüphanen henüz boş.'
-                                  : 'Aradığın kitap bulunamadı.',
-                              style: const TextStyle(
-                                color: cream,
-                                fontSize: 16,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'Okumak istediğin PDF kitabı ekleyebilirsin.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: muted),
-                            ),
-                          ],
-                        ),
-                      ),
+              child: isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(color: cream),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      itemCount: visibleBooks.length,
-                      itemBuilder: (context, index) {
-                        final book = visibleBooks[index];
-
-                        return Card(
-                          color: panel,
-                          margin: const EdgeInsets.only(bottom: 10),
-                          child: ListTile(
-                            onTap: () => openBook(book),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            leading: const Icon(
-                              Icons.picture_as_pdf,
-                              color: cream,
-                              size: 32,
-                            ),
-                            title: Text(
-                              book.name,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: cream,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: const Text(
-                              'PDF · Okumak için dokun',
-                              style: TextStyle(color: muted),
-                            ),
-                            trailing: const Icon(
-                              Icons.arrow_forward_ios,
-                              color: muted,
-                              size: 16,
+                  : visibleBooks.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(30),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.menu_book_rounded,
+                                  size: 54,
+                                  color: cream.withValues(alpha: 0.55),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  books.isEmpty
+                                      ? 'Kütüphanen henüz boş.'
+                                      : 'Aradığın kitap bulunamadı.',
+                                  style: const TextStyle(
+                                    color: cream,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Okumak istediğin PDF kitabı ekleyebilirsin.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: muted),
+                                ),
+                              ],
                             ),
                           ),
-                        );
-                      },
-                    ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                          itemCount: visibleBooks.length,
+                          itemBuilder: (context, index) {
+                            final book = visibleBooks[index];
+
+                            return Card(
+                              color: panel,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: ListTile(
+                                onTap: () => openBook(book),
+                                contentPadding:
+                                    const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 8,
+                                ),
+                                leading: const Icon(
+                                  Icons.picture_as_pdf,
+                                  color: cream,
+                                  size: 32,
+                                ),
+                                title: Text(
+                                  book.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: cream,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: const Text(
+                                  'PDF · Okumak için dokun',
+                                  style: TextStyle(color: muted),
+                                ),
+                                trailing: IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline,
+                                    color: muted,
+                                  ),
+                                  onPressed: () => deleteBook(book),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
             ),
           ],
         ),
