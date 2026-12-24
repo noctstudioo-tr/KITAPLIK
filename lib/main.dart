@@ -596,7 +596,7 @@ class _EpubReaderScreenState extends State<EpubReaderScreen> {
         child: EpubViewer(
           epubController: epubController,
           epubSource: EpubSource.fromFile(File(widget.path)),
-          useLocalServer: false,
+          useLocalServer: true,
           displaySettings: EpubDisplaySettings(
             flow: EpubFlow.paginated,
             snap: true,
