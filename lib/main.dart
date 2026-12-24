@@ -468,7 +468,7 @@ class BookDetailScreen extends StatelessWidget {
   );
 }
 
-class PdfReaderScreen extends StatelessWidget {
+class PdfReaderScreen extends StatefulWidget {
   const PdfReaderScreen({
     super.key,
     required this.path,
@@ -479,57 +479,32 @@ class PdfReaderScreen extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: wine,
-      foregroundColor: cream,
-      title: Text(title, maxLines: 1,
-          overflow: TextOverflow.ellipsis),
-    ),
-    body: PdfViewer.file(path),
-  );
+  State<PdfReaderScreen> createState() => _PdfReaderScreenState();
 }
 
-class EpubReaderScreen extends StatefulWidget {
-  const EpubReaderScreen({
-    super.key,
-    required this.path,
-    required this.title,
-  });
-
-  final String path;
-  final String title;
-
-  @override
-  State<EpubReaderScreen> createState() =>
-      _EpubReaderScreenState();
-}
-
-class _EpubReaderScreenState extends State<EpubReaderScreen> {
-  late final EpubController epubController;
+class _PdfReaderScreenState extends State<PdfReaderScreen> {
+  late final PdfControllerPinch controller;
 
   @override
   void initState() {
     super.initState();
-    epubController = EpubController(
-      document: EpubDocument.openFile(widget.path),
+    controller = PdfControllerPinch(
+      document: PdfDocument.openFile(widget.path),
     );
   }
 
   @override
   void dispose() {
-    epubController.dispose();
+    controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: wine,
-      foregroundColor: cream,
-      title: Text(widget.title,
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-    ),
-    body: EpubView(controller: epubController),
-  );
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: PdfViewPinch(controller: controller),
+    );
+  }
 }
+
