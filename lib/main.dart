@@ -84,11 +84,23 @@ class _HomeScreenState extends State<HomeScreen> {
   int selectedTab = 0;
   bool isLoading = true;
   bool isPicking = false;
+  Future<void> testSupabaseConnection() async {
+  try {
+    await Supabase.instance.client
+        .from('books')
+        .select('id')
+        .limit(1);
 
+    debugPrint('SUPABASE BAGLANTISI BASARILI');
+  } catch (e) {
+    debugPrint('SUPABASE BAGLANTI HATASI: $e');
+  }
+  }
   @override
   void initState() {
     super.initState();
     loadBooks();
+    testSupabaseConnection();
   }
 
   Future<Directory> getBooksDirectory() async {
