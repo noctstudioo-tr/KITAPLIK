@@ -86,17 +86,22 @@ class _HomeScreenState extends State<HomeScreen> {
   bool isPicking = false;
   Future<void> testSupabaseConnection() async {
   try {
-    await Supabase.instance.client
+    final result = await Supabase.instance.client
         .from('books')
         .select('id')
         .limit(1);
 
-    debugPrint('SUPABASE BAGLANTISI BASARILI');
+    if (!mounted) return;
+
+    showMessage(
+      'Supabase bağlantısı başarılı! ${result.length} kitap bulundu.',
+    );
   } catch (e) {
-    debugPrint('SUPABASE BAGLANTI HATASI: $e');
+    if (!mounted) return;
+
+    showMessage('Supabase bağlantı hatası: $e');
   }
   }
-  @override
   void initState() {
     super.initState();
     loadBooks();
