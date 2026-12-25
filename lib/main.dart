@@ -103,9 +103,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
   }
   void initState() {
-    super.initState();
-    loadBooks();
+  super.initState();
+  loadBooks();
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
     testSupabaseConnection();
+  });
   }
 
   Future<Directory> getBooksDirectory() async {
