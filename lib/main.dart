@@ -8,11 +8,18 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pdfx/pdfx.dart';
 import 'package:epub_view/epub_view.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'book_catalog.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: 'https://vsqtsqufhiscfemrpfill.supabase.co',
+    anonKey: 'sb_publishable_c8bHYoxmqwMIMJwRckLoBg_b-llS7ez',
+  );
+
   runApp(const KitaplikApp());
 }
 
