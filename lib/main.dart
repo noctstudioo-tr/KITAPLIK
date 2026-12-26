@@ -12,7 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'book_catalog.dart';
 const String supabaseProjectUrl =
-    'https://vsqtsqufhiscfemrpfll.supabase.co';
+        'https://vsqtsqufhiscfemrpfill.supabase.co';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
