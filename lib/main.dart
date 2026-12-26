@@ -11,12 +11,13 @@ import 'package:epub_view/epub_view.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'book_catalog.dart';
-
+const String supabaseProjectUrl =
+    'https://vsqtsqufhiscfemrpfll.supabase.co';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Supabase.initialize(
-    url: 'https://vsqtsqufhiscfemrpfll.supabase.co',
+    url: supabaseProjectUrl,
     anonKey: 'sb_publishable_c8bHYoxmqwMIMJwRckLoBg_b-llS7ez',
   );
 
@@ -99,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
   } catch (e) {
     if (!mounted) return;
 
-    showMessage('Supabase bağlantı hatası: $e');
+    showMessage('Ayarlı adres: $supabaseProjectUrl | Hata: $e');
   }
   }
   void initState() {
